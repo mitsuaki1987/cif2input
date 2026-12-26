@@ -50,7 +50,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         if required_node <= 72:
             queue = "short-o"
         elif required_node <= 2304:
-            queue = "regular"
+            queue = "regular-o"
         else:
             print("Too large system")
             exit(-1)

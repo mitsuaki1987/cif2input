@@ -10,9 +10,9 @@ def main():
         print("Usage:")
         print("$ cif2input.py cif-file [pseudo_kind] [host] [rel] [uc] [dk_path] [dq_grid]")
         print("Default:")
-        print("$ cif2input.py cif-file sg15 enaga 0 1 0.1 0.3359385398275")
-        print("pseudo_kind : sg15, pslibrary, sssp, ssspsol")
-        print("host : enaga, ohtaka, wisteria, imr")
+        print("$ cif2input.py cif-file sssp wisteria 0 1 0.1 0.0465")
+        print("pseudo_kind : sssp, sssp_us, ssspsol, sg15, pslibrary")
+        print("host : wisteria, ohtaka, kugui, imr")
         print("rel : 0 (scaler/non relativistic) or 1 (spin-orbit)")
         print("uc : 0 (do not) or 1 (reduce to primitive unit-cell)")
         exit(0)
@@ -55,8 +55,8 @@ def main():
     elif iuc == 1:
         uc = True
     else:
-        print("Invalid uc :", irel)
-        exit(irel)
+        print("Invalid uc :", iuc)
+        exit(iuc)
     #
     print("  dk for band : {0}".format(dk_path))
     print("  dq for grid : {0}".format(dq_grid))
