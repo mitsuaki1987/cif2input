@@ -15,34 +15,13 @@ def good_proc(nproc, ncore):
 
 
 def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
-    pw = "~/bin/pw.x"
-    ph = "~/bin/ph.x"
-    proj = "~/bin/projwfc.x"
-    vf = "~/bin/fermi_velocity.x"
-    bands = "~/bin/bands.x"
-    sumpdos = "~/bin/sumpdos.x"
-    fproj = "~/bin/fermi_proj.x"
-    sctk = "~/bin/sctk.x"
+
     typ = sorted(set(atom))
-    #
-    core_per_node = 0
-    maxnode = 0
-    mem_per_node = 0
-    jobscript_queue = ""
-    jobscript_node = ""
-    jobscript_mpi = ""
-    jobscript_omp = ""
-    queue = ""
-    jobscript_time = ""
-    jobscript_workdir = ""
-    mpiexec = ""
-    qsystem = ""
-    extension = ""
     #
     nmem = npw_nbnd * nkcbz * 4.0**3 * 16.0 / 1.0e9 * 50.0  # Last is scale factor
     print("Estimated memory for WFC (GB) : ", nmem)
     if host == "wisteria":
-        extension = "_w.sh"
+        bindir = "~/program/qe/o/"
         qsystem = "pj"
         mem_per_node = 32
         core_per_node = 48
@@ -63,7 +42,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         jobscript_workdir = "${PJM_O_WORKDIR}"
         mpiexec = "mpiexec"
     elif host == "ohtaka":
-        extension = "_o.sh"
+        bindir = "~/program/qe/"
         qsystem = "slurm"
         mem_per_node = 256
         core_per_node = 128
@@ -97,7 +76,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         jobscript_workdir = "${SLURM_SUBMIT_DIR}"
         mpiexec = "srun"
     elif host == "kugui":
-        extension = "_k.sh"
+        bindir = "~/program/qe/"
         qsystem = "pbs"
         mem_per_node = 256
         core_per_node = 128
@@ -123,7 +102,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         mpiexec = "mpijob"
 
     elif host == "imr":
-        extension = "_i.sh"
+        bindir = "~/program/qe/"
         qsystem = "pbs"
         mem_per_node = 256
         core_per_node = 128
@@ -142,6 +121,17 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         exit(-1)
     print("Required node :", nmem / mem_per_node)
     #
+    # binaries
+    #
+    pw = bindir + "pw.x"
+    ph = bindir + "ph.x"
+    proj = bindir + "projwfc.x"
+    vf = bindir + "fermi_velocity.x"
+    bands = bindir + "bands.x"
+    sumpdos = bindir + "sumpdos.x"
+    fproj = bindir + "fermi_proj.x"
+    sctk = bindir + "sctk.x"
+    #
     # Structure optimization
     #
     npool: int = min(core_per_node*maxnode, nks)
@@ -150,7 +140,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     node = math.ceil(ncore / core_per_node)
     if host == "ohtaka" and node > 36:
         node = maxnode
-    with open("rx" + extension, 'w') as f:
+    with open("rx.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -177,9 +167,9 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("#sed -n -e '/K_POINTS/,$p' rx.in >> temp", file=f)
         print("#mv temp rx.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of rx.out -n", npool, pw, "-npool", npool, "-in rx.in ", file=f)
+            print(mpiexec, "-of rx.out -n", npool, pw, "-nk", npool, "-in rx.in ", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in rx.in > rx.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in rx.in > rx.out", file=f)
         print("find ./ -name \"pwscf.wfc*\" -delete", file=f)
         print("find ./ -name \"wfc*.dat\" -delete", file=f)
         print("find ./ -name \"*.upf\" -delete", file=f)
@@ -187,7 +177,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     # Charge optimization
     #
-    with open("scf" + extension, 'w') as f:
+    with open("scf.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -208,15 +198,15 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of scf.out -n", npool, pw, "-npool", npool, "-in scf.in", file=f)
+            print(mpiexec, "-of scf.out -n", npool, pw, "-nk", npool, "-in scf.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in scf.in > scf.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in scf.in > scf.out", file=f)
         print("find ./ -name \"pwscf.wfc*\" -delete", file=f)
         print("find ./ -name \"wfc*.dat\" -delete", file=f)
     #
     # Phonon
     #
-    with open("ph" + extension, 'w') as f:
+    with open("ph.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -242,14 +232,14 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of nscf_p.out -n", npool, pw, "-npool", npool, "-in nscf_p.in", file=f)
+            print(mpiexec, "-of nscf_p.out -n", npool, pw, "-nk", npool, "-in nscf_p.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in nscf_p.in > nscf_p.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in nscf_p.in > nscf_p.out", file=f)
         #
         # Compute number of q
         #
         print("sed -i -e \"/only_init/c only_init = .true.\" ph.in", file=f)
-        print(mpiexec, "-n", npool, ph, "-npool", npool, "-in ph.in", file=f)
+        print(mpiexec, "-n", npool, ph, "-nk", npool, "-in ph.in", file=f)
         print("sed -i -e \"/only_init/c only_init = .false.\" ph.in", file=f)
         print("nq=`awk \'NR==2{print $1}\' matdyn0`", file=f)
         #
@@ -257,9 +247,9 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("  test -s matdyn${i} && continue", file=f)
         print("  sed -i -e \"/start_q/c start_q=$i\" -e \"/last_q/c last_q=$i\" ph.in", file=f)
         if qsystem == "pj":
-            print(" ", mpiexec, "-of ph${i}.out -n", npool, ph, "-npool", npool, "-in ph.in", file=f)
+            print(" ", mpiexec, "-of ph${i}.out -n", npool, ph, "-nk", npool, "-in ph.in", file=f)
         else:
-            print(" ", mpiexec, "-n", npool, ph, "-npool", npool, "-in ph.in > ph${i}.out", file=f)
+            print(" ", mpiexec, "-n", npool, ph, "-nk", npool, "-in ph.in > ph${i}.out", file=f)
         print("  find ./_ph0/ -name \"pwscf.wfc*\" -delete", file=f)
         print("  find ./_ph0/ -name \"wfc*.dat\" -delete", file=f)
         print("  find ./_ph0/ -name \"pwscf.dwf*\" -delete", file=f)
@@ -277,7 +267,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     # Electron-phonon
     #
-    with open("elph" + extension, 'w') as f:
+    with open("elph.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -298,17 +288,17 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of nscf_pd.out -n", npool, pw, "-npool", npool, "-in nscf_pd.in", file=f)
+            print(mpiexec, "-of nscf_pd.out -n", npool, pw, "-nk", npool, "-in nscf_pd.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in nscf_pd.in > nscf_pd.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in nscf_pd.in > nscf_pd.out", file=f)
         print("nq=`awk \'NR==2{print $1}\' matdyn0`", file=f)
         print("for i in `seq 1 ${nq}`; do", file=f)
         print("  test -s matdyn${i}.elph.${i} && continue", file=f)
         print("  sed -i -e \"/start_q/c start_q=$i\" -e \"/last_q/c last_q=$i\" elph.in", file=f)
         if qsystem == "pj":
-            print(" ", mpiexec, "-of elph${i}.out -n", npool, ph, "-npool", npool, "-in elph.in", file=f)
+            print(" ", mpiexec, "-of elph${i}.out -n", npool, ph, "-nk", npool, "-in elph.in", file=f)
         else:
-            print(" ", mpiexec, "-n", npool, ph, "-npool", npool, "-in elph.in > elph${i}.out", file=f)
+            print(" ", mpiexec, "-n", npool, ph, "-nk", npool, "-in elph.in > elph${i}.out", file=f)
         print("  find ./_ph0/ -name \"pwscf.wfc*\" -delete", file=f)
         print("  find ./_ph0/ -name \"wfc*.dat\" -delete", file=f)
         print("  find ./_ph0/ -name \"pwscf.dwf*\" -delete", file=f)
@@ -326,7 +316,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     # Electron-phonon matrix
     #
-    with open("epmat" + extension, 'w') as f:
+    with open("epmat.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -353,17 +343,17 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("sed -i -e \"/elph_nbnd_min/c elph_nbnd_min=$bmin\" "
               "-e \"/elph_nbnd_max/c elph_nbnd_max=$bmax\" epmat.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of nscf_pc.out -n", npool, pw, "-npool", npool, "-in nscf_pc.in", file=f)
+            print(mpiexec, "-of nscf_pc.out -n", npool, pw, "-nk", npool, "-in nscf_pc.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in nscf_pc.in > nscf_pc.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in nscf_pc.in > nscf_pc.out", file=f)
         print("nq=`awk \'NR==2{print $1}\' matdyn0`", file=f)
         print("for i in `seq 1 ${nq}`; do", file=f)
         print("  test -s _ph0/pwscf.q_${i}/pwscf.elph${i} && continue", file=f)
         print("  sed -i -e \"/start_q/c start_q=$i\" -e \"/last_q/c last_q=$i\" epmat.in", file=f)
         if qsystem == "pj":
-            print(" ", mpiexec, "-of epmat${i}.out -n", npool, ph, "-npool", npool, "-in epmat.in", file=f)
+            print(" ", mpiexec, "-of epmat${i}.out -n", npool, ph, "-nk", npool, "-in epmat.in", file=f)
         else:
-            print(" ", mpiexec, "-n", npool, ph, "-npool", npool, "-in epmat.in > epmat${i}.out", file=f)
+            print(" ", mpiexec, "-n", npool, ph, "-nk", npool, "-in epmat.in > epmat${i}.out", file=f)
         print("  find ./_ph0/ -name \"pwscf.wfc*\" -delete", file=f)
         print("  find ./_ph0/ -name \"wfc*.dat\" -delete", file=f)
         print("  find ./_ph0/ -name \"pwscf.dwf*\" -delete", file=f)
@@ -401,7 +391,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                     ii += 1
                     pfermi[iat][il[0]].append(ii)
     #
-    with open("proj" + extension, 'w') as f:
+    with open("proj.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -422,17 +412,17 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of nscf.out -n", npool, pw, "-npool", npool, "-in nscf.in", file=f)
+            print(mpiexec, "-of nscf.out -n", npool, pw, "-nk", npool, "-in nscf.in", file=f)
             print(mpiexec, "-of vfermi.out -n 1", vf, "-in nscf.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in nscf.in > nscf.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in nscf.in > nscf.out", file=f)
             print(mpiexec, "-n 1", vf, "-in nscf.in > vfermi.out", file=f)
         print("ef=`grep Fermi nscf.out| awk '{print $5}'`", file=f)
         print("sed -i -e '/emin/c emin = '${ef}'' -e '/emax/c emax = '${ef}'' proj.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of proj.out -n", npool, proj, "-npool", npool, "-in proj.in", file=f)
+            print(mpiexec, "-of proj.out -n", npool, proj, "-nk", npool, "-in proj.in", file=f)
         else:
-            print(mpiexec, "-n", npool, proj, "-npool", npool, "-in proj.in > proj.out", file=f)
+            print(mpiexec, "-n", npool, proj, "-nk", npool, "-in proj.in > proj.out", file=f)
         #
         # Sum PDOS at each Atom and L
         #
@@ -469,7 +459,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     node = math.ceil(ncore / core_per_node)
     if host == "ohtaka" and node > 36:
         node = maxnode
-    with open("band" + extension, 'w') as f:
+    with open("band.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -490,13 +480,13 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of band.out -n", npool, pw, "-npool", nk_path, "-in band.in", file=f)
-            print(mpiexec, "-of bandsx.out -n", npool, bands, "-npool", nk_path, "-in bands.in", file=f)
-            print(mpiexec, "-of pband.out -n", npool, proj, "-npool", npool, "-in proj.in", file=f)
+            print(mpiexec, "-of band.out -n", npool, pw, "-nk", nk_path, "-in band.in", file=f)
+            print(mpiexec, "-of bandsx.out -n", npool, bands, "-nk", nk_path, "-in bands.in", file=f)
+            print(mpiexec, "-of pband.out -n", npool, proj, "-nk", npool, "-in proj.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", nk_path, "-in band.in > band.out", file=f)
-            print(mpiexec, "-n", npool, bands, "-npool", nk_path, "-in bands.in > bandsx.out", file=f)
-            print(mpiexec, "-n", npool, proj, "-npool", npool, "-in proj.in > pband.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", nk_path, "-in band.in > band.out", file=f)
+            print(mpiexec, "-n", npool, bands, "-nk", nk_path, "-in bands.in > bandsx.out", file=f)
+            print(mpiexec, "-n", npool, proj, "-nk", npool, "-in proj.in > pband.out", file=f)
         #
         # Projected band
         #
@@ -515,11 +505,11 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     # Coulomb matrix
     #
     node = maxnode
-    nth = core_per_node / 4
+    nth = core_per_node // 4
     npool = maxnode * 4
     if host == "ohtaka" and node > 36:
         node = maxnode
-    with open("kel" + extension, 'w') as f:
+    with open("kel.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -545,18 +535,18 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of twin.out -n", npool, pw, "-npool", npool, "-in twin.in", file=f)
+            print(mpiexec, "-of twin.out -n", npool, pw, "-nk", npool, "-in twin.in", file=f)
         else:
-            print(mpiexec, "-n", npool, pw, "-npool", npool, "-in twin.in > twin.out", file=f)
+            print(mpiexec, "-n", npool, pw, "-nk", npool, "-in twin.in > twin.out", file=f)
         print("sed -i -e \'/calculation/c calculation = \"kel\"\' sctk.in", file=f)
         print("nq=`awk \'NR==2{print $1}\' matdyn0`", file=f)
         print("for i in `seq 1 ${nq}`; do", file=f)
         print("  test -s pwscf.vel${i} && continue", file=f)
         print("  sed -i -e \"/start_q/c start_q=$i\" -e \"/last_q/c last_q=$i\" sctk.in", file=f)
         if qsystem == "pj":
-            print(" ", mpiexec, "-of kel${i}.out -n", npool, sctk, "-npool", npool, "-in sctk.in", file=f)
+            print(" ", mpiexec, "-of kel${i}.out -n", npool, sctk, "-nk", npool, "-in sctk.in", file=f)
         else:
-            print(" ", mpiexec, "-n", npool, sctk, "-npool", npool, "-in sctk.in > kel${i}.out", file=f)
+            print(" ", mpiexec, "-n", npool, sctk, "-nk", npool, "-in sctk.in > kel${i}.out", file=f)
         print("done", file=f)
         print("for i in `seq 1 ${nq}`; do", file=f)
         print("  test -s pwscf.vel${i} || exit", file=f)
@@ -566,7 +556,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     # 0K calculation, lambda_mu_k, delta_f
     #
     node = maxnode
-    with open("scdft0" + extension, 'w') as f:
+    with open("scdft0.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -574,8 +564,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
         elif qsystem == "pj":
             print(jobscript_node + str(node), file=f)
-            print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
-            print(jobscript_omp + str(nth), file=f)
+            print(jobscript_mpi + str(node), file=f)
+            print(jobscript_omp + str(core_per_node), file=f)
             print("#PJM -g gm21", file=f)
             print("#PJM -j", file=f)
             print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
@@ -588,24 +578,24 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("cd ", jobscript_workdir, file=f)
         print("sed -i -e \'/calculation/c calculation = \"lambda_mu_k\"\' sctk.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of lambda_mu_k.out -n", node, sctk, "-npool", node, "-in sctk.in", file=f)
+            print(mpiexec, "-of lambda_mu_k.out -n", node, sctk, "-nk", node, "-in sctk.in", file=f)
         else:
-            print(mpiexec, "-n", node, sctk, "-npool", node, "-in sctk.in > lambda_mu_k.out", file=f)
+            print(mpiexec, "-n", node, sctk, "-nk", node, "-in sctk.in > lambda_mu_k.out", file=f)
         print("sed -i -e \'/calculation/c calculation = \"scdft\"\' sctk.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of scdft0.out -n", node, sctk, "-npool", node, "-in sctk.in", file=f)
+            print(mpiexec, "-of scdft0.out -n", node, sctk, "-nk", node, "-in sctk.in", file=f)
         else:
-            print(mpiexec, "-n", node, sctk, "-npool", node, "-in sctk.in > scdft0.out", file=f)
+            print(mpiexec, "-n", node, sctk, "-nk", node, "-in sctk.in > scdft0.out", file=f)
         print("sed -i -e \'/calculation/c calculation = \"deltaf\"\' sctk.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of deltaf.out -n", node, sctk, "-npool", node, "-in sctk.in", file=f)
+            print(mpiexec, "-of deltaf.out -n", node, sctk, "-nk", node, "-in sctk.in", file=f)
         else:
-            print(mpiexec, "-n", node, sctk, "-npool", node, "-in sctk.in > deltaf.out", file=f)
+            print(mpiexec, "-n", node, sctk, "-nk", node, "-in sctk.in > deltaf.out", file=f)
     #
     # Tc calculation
     #
     node = maxnode
-    with open("scdft" + extension, 'w') as f:
+    with open("scdft.sh", 'w') as f:
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
@@ -613,8 +603,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
         elif qsystem == "pj":
             print(jobscript_node + str(node), file=f)
-            print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
-            print(jobscript_omp + str(nth), file=f)
+            print(jobscript_mpi + str(node), file=f)
+            print(jobscript_omp + str(core_per_node), file=f)
             print("#PJM -g gm21", file=f)
             print("#PJM -j", file=f)
             print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
@@ -627,6 +617,6 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("cd ", jobscript_workdir, file=f)
         print("sed -i -e \'/calculation/c calculation = \"scdft_tc\"\' sctk.in", file=f)
         if qsystem == "pj":
-            print(mpiexec, "-of tc.out -n", node, sctk, "-npool", node, "-in sctk.in", file=f)
+            print(mpiexec, "-of tc.out -n", node, sctk, "-nk", node, "-in sctk.in", file=f)
         else:
-            print(mpiexec, "-n", node, sctk, "-npool", node, "-in sctk.in > tc.out", file=f)
+            print(mpiexec, "-n", node, sctk, "-nk", node, "-in sctk.in > tc.out", file=f)
