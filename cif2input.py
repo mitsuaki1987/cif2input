@@ -12,7 +12,7 @@ def main():
         print("Default:")
         print("$ cif2input.py cif-file sssp wisteria 0 1 0.1 0.0465")
         print("pseudo_kind : sssp, sssp_us, ssspsol, sg15, pslibrary")
-        print("host : wisteria, ohtaka, kugui, imr")
+        print("host : wisteria, miyabi, ohtaka, kugui, imr")
         print("rel : 0 (scaler/non relativistic) or 1 (spin-orbit)")
         print("uc : 0 (do not) or 1 (reduce to primitive unit-cell)")
         exit(0)

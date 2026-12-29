@@ -20,6 +20,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     nmem = npw_nbnd * nkcbz * 4.0**3 * 16.0 / 1.0e9 * 50.0  # Last is scale factor
     print("Estimated memory for WFC (GB) : ", nmem)
+    launcher = ""  # Prepended to each executable (e.g. MPS wrapper)
+    pbs_ncpus = True  # Write ncpus in "#PBS -l select=..."
+    pbs_extra = []  # Additional PBS directives
+    prologue = []  # Commands executed after "source ~/.bashrc"
     if host == "wisteria":
         bindir = "~/program/qe/o/bin/"
         qsystem = "pj"
@@ -112,6 +116,34 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         jobscript_time = "#PBS -l walltime="
         jobscript_workdir = "${PBS_O_WORKDIR}"
         mpiexec = "mpirun"
+    elif host == "miyabi":
+        #
+        # Miyabi-G (NVIDIA GH200). MPS is always used so that several MPI
+        # processes share one GPU. Up to 48 MPS clients per node are allowed,
+        # but 16 processes is the sweet spot of speed vs. GPU memory
+        # (about 1.6 GB per process).
+        #
+        bindir = "~/program/qe/bin/"
+        qsystem = "pbs"
+        mem_per_node = 96  # GPU memory (GB)
+        core_per_node = 16
+        required_node = max(int(nmem / mem_per_node), 1)
+        queue = "regular-g"
+        if required_node > 256:
+            print("Too large system")
+            exit(-1)
+        maxnode = required_node
+        jobscript_queue = "#PBS -q " + queue
+        jobscript_node = ""
+        jobscript_mpi = ""
+        jobscript_omp = ""
+        jobscript_time = "#PBS -l walltime="
+        jobscript_workdir = "${PBS_O_WORKDIR}"
+        mpiexec = "mpirun -x PATH -x LD_LIBRARY_PATH -x OMP_NUM_THREADS -x CUDA_MPS_PIPE_DIRECTORY -x CUDA_MPS_LOG_DIRECTORY"
+        launcher = "~/bin/mps_wrapper.sh "  # installed copy of mps_wrapper.sh in this repository
+        pbs_ncpus = False
+        pbs_extra = ["#PBS -W group_list=gm21", "#PBS -j oe"]
+        prologue = ["unset OMPI_MCA_mca_base_env_list"]
     else:
         print("Unsupported host")
         exit(-1)
@@ -119,14 +151,14 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     # binaries
     #
-    pw = bindir + "pw.x"
-    ph = bindir + "ph.x"
-    proj = bindir + "projwfc.x"
-    vf = bindir + "fermi_velocity.x"
-    bands = bindir + "bands.x"
-    sumpdos = bindir + "sumpdos.x"
-    fproj = bindir + "fermi_proj.x"
-    sctk = bindir + "sctk.x"
+    pw = launcher + bindir + "pw.x"
+    ph = launcher + bindir + "ph.x"
+    proj = launcher + bindir + "projwfc.x"
+    vf = launcher + bindir + "fermi_velocity.x"
+    bands = launcher + bindir + "bands.x"
+    sumpdos = bindir + "sumpdos.x"  # serial tool called without mpirun
+    fproj = launcher + bindir + "fermi_proj.x"
+    sctk = launcher + bindir + "sctk.x"
     #
     # Structure optimization
     #
@@ -141,8 +173,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node/nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -153,6 +187,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of rx.out -n", npool, pw, "-nk", npool, "-in rx.in ", file=f)
@@ -170,8 +206,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node * node / nth)), file=f)
@@ -182,6 +220,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of scf.out -n", npool, pw, "-nk", npool, "-in scf.in", file=f)
@@ -197,8 +237,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -209,6 +251,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "24:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of nscf_p.out -n", npool, pw, "-nk", npool, "-in nscf_p.in", file=f)
@@ -231,8 +275,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -243,6 +289,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of nscf_pd.out -n", npool, pw, "-nk", npool, "-in nscf_pd.in", file=f)
@@ -265,8 +313,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -277,6 +327,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         print("bmax=`grep \"Highest band which contains FS\" vfermi.out elph.out| awk 'NR==1{print $NF}'`",
               file=f)
@@ -325,8 +377,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -337,6 +391,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of nscf.out -n", npool, pw, "-nk", npool, "-in nscf.in", file=f)
@@ -393,8 +449,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -405,6 +463,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of band.out -n", npool, pw, "-nk", npool, "-in band.in", file=f)
@@ -442,8 +502,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node/nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -454,6 +516,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "8:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of twin.out -n", npool, pw, "-nk", npool, "-in twin.in", file=f)
@@ -470,8 +534,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(int(core_per_node*node/nth)), file=f)
@@ -482,6 +548,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "24:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of kel.out -n", npool, sctk, "-nk", npool, "-in sctk.in &&", file=f)
@@ -497,8 +565,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(node), file=f)
@@ -509,6 +579,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "3:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd ", jobscript_workdir, file=f)
         print("sed -i -e \'/calculation/c calculation = \"lambda_mu_k\"\' sctk.in", file=f)
         if qsystem == "pj":
@@ -533,8 +605,10 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
-            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
+            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
+            for line in pbs_extra:
+                print(line, file=f)
         else:
             print(jobscript_node + str(node), file=f)
             print(jobscript_mpi + str(node), file=f)
@@ -545,6 +619,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
                 print("#PJM -x PJM_FEFS_CACHE_MODE=3", file=f)
         print(jobscript_time + "3:00:00", file=f)
         print("source ~/.bashrc", file=f)
+        for line in prologue:
+            print(line, file=f)
         print("cd ", jobscript_workdir, file=f)
         print("sed -i -e \'/calculation/c calculation = \"scdft_tc\"\' sctk.in", file=f)
         if qsystem == "pj":
