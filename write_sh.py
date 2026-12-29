@@ -345,7 +345,9 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
             print(mpiexec, "-n", npool, pw, "-nk", npool, "-in nscf.in > nscf.out", file=f)
             print(mpiexec, "-n 1", vf, "-in nscf.in > vfermi.out", file=f)
         print("ef=`grep Fermi nscf.out| awk '{print $5}'`", file=f)
-        print("sed -i -e '/emin/c emin = '${ef}'' -e '/emax/c emax = '${ef}'' proj.in", file=f)
+        print("emin=`echo \"${ef} - 10.0\" | bc -l`", file=f)
+        print("emax=`echo \"${ef} + 10.0\" | bc -l`", file=f)
+        print("sed -i -e '/emin/c emin = '${emin}'' -e '/emax/c emax = '${emax}'' proj.in", file=f)
         if qsystem == "pj":
             print(mpiexec, "-of proj.out -n", npool, proj, "-nk", npool, "-in proj.in", file=f)
         else:
