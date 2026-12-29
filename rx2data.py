@@ -1,14 +1,50 @@
 #!/usr/bin/python3
+"""
+Extract relaxed structures from pw.x (vc-)relax outputs and save new ones as XSF.
+
+Usage:
+    python3 rx2data.py OUTPUT [OUTPUT ...]
+
+    Typically run from a parent directory over many calculations:
+    $ python3 ~/program/cif2input/rx2data.py */rx.out
+
+For each OUTPUT file:
+  1. If it contains the block between "Begin final coordinates" and
+     "End final coordinates" (i.e. the relaxation converged), read
+     "CELL_PARAMETERS (angstrom)" and "ATOMIC_POSITIONS (crystal)" from it.
+     Otherwise print "Not converged." and skip the file.
+  2. Compare the structure with every *.xsf in the current directory using
+     pymatgen's StructureMatcher(scale=False) with its default tolerances.
+     If one matches, print "Same as <file>.xsf" and write nothing.
+  3. If none matches, write it to an XSF file whose name is OUTPUT with all
+     "/" removed and the last 6 characters (e.g. "rx.out") dropped:
+     "AgAl-1/rx.out" -> "AgAl-1.xsf".
+
+Notes:
+  - The output name assumes the "<directory>/rx.out" form. Passing "rx.out"
+    from inside the calculation directory gives ".xsf" (a hidden file, which
+    the *.xsf comparison does not see).
+  - StructureMatcher's default tolerances are loose: a lattice scaled by up to
+    about 10 % counts as the same structure. The script therefore detects a
+    change of structure (e.g. a phase transition), not a small relaxation.
+    cif2input.py writes the initial structure to new.xsf, so delete new.xsf
+    first if the relaxed structure should be written even when it is close
+    to the initial one.
+  - Only Angstrom cell parameters and crystal coordinates are read (the units
+    that cif2input.py writes).
+  - Species must be plain element symbols. Labels such as "Mn1", "Mn2" (used
+    for antiferromagnetic or other magnetic orderings) make pymatgen raise
+    ValueError.
+"""
 import sys
 import glob
 import pymatgen
 from pymatgen.analysis.structure_matcher import StructureMatcher
 import numpy
-import re
 
 
 def main():
-    matcher = StructureMatcher()
+    matcher = StructureMatcher(scale=False)
     args = sys.argv
     #
     # Read All files specified as command-line arguments
