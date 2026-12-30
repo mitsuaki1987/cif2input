@@ -118,4 +118,5 @@ def write_ph(nq, ecutrho, nbnd):
         print("         conv_thr = 1.0e-15", file=f)
         print("         spin_fluc =.true.", file=f)
         print("        lz_coulomb =.true.", file=f)
+        print("      scdft_kernel = 2", file=f)
         print("/", file=f)
