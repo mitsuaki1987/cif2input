@@ -550,6 +550,8 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("source ~/.bashrc", file=f)
         for line in prologue:
             print(line, file=f)
+        if host == "wisteria":
+            print("export XOS_MMM_L_ARENA_LOCK_TYPE=0", file=f)
         print("cd ", jobscript_workdir, file=f)
         if qsystem == "pj":
             print(mpiexec, "-of kel.out -n", npool, sctk, "-nk", npool, "-in sctk.in &&", file=f)
