@@ -20,7 +20,6 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
     #
     nmem = npw_nbnd * nkcbz * 4.0**3 * 16.0 / 1.0e9 * 50.0  # Last is scale factor
     print("Estimated memory for WFC (GB) : ", nmem)
-    pbs_ncpus = True  # Write ncpus in "#PBS -l select=..."
     if host == "wisteria":
         bindir = "~/program/qe/o/bin/"
         qsystem = "pj"
@@ -121,7 +120,6 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         # (about 1.6 GB per process).
         #
         bindir = "~/bin/mps_wrapper.sh ~/program/qe/bin/"  # MPS wrapper (installed copy of mps_wrapper.sh in this repository)
-        pbs_ncpus = False
         qsystem = "pbs"
         mem_per_node = 96  # GPU memory (GB)
         core_per_node = 16
@@ -167,7 +165,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node/nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -201,7 +199,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -233,7 +231,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -272,7 +270,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -311,7 +309,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -376,7 +374,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -449,7 +447,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -503,7 +501,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node/nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -536,7 +534,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
             proc_per_node = int(core_per_node / nth)
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=" + str(proc_per_node) + ":ompthreads=" + str(nth), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -570,7 +568,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
@@ -611,7 +609,7 @@ def write_sh(nkcbz, nks, nkd, nk_path, atom, atomwfc_dict, host, npw_nbnd, rel):
         print("#!/bin/sh", file=f)
         print(jobscript_queue, file=f)
         if qsystem == "pbs":
-            print("#PBS -l select=" + str(node) + (":ncpus=" + str(core_per_node) if pbs_ncpus else "")
+            print("#PBS -l select=" + str(node) + ":ncpus=" + str(core_per_node)
                   + ":mpiprocs=1:ompthreads=" + str(core_per_node), file=f)
             if host == "miyabi":
                 print("#PBS -W group_list=gm21", file=f)
